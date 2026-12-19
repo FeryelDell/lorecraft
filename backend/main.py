@@ -14,7 +14,7 @@ from auth import hash_password, verify_password, create_access_token, get_curren
 env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
-app = FastAPI(title="Lorecraft API")
+app = FastAPI(title="Sceneplot API")
 
 frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
 

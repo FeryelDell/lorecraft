@@ -1,27 +1,44 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "./api";
+import StoryEditor from "./StoryEditor";
+import { applyTheme, getSavedTheme } from "./themes";
+import ThemePicker from "./ThemePicker";
+
+function formatUpdatedAt(isoString) {
+  if (!isoString) return "Local session";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "Recently updated";
+  return `Edited ${date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  })}`;
+}
 
 function App() {
-  // 1. Auth & Mode State (persisted in localStorage so refresh keeps you logged in)
-  const [token, setToken] = useState(() => localStorage.getItem("lorecraft_token"));
+  const [theme, setTheme] = useState(getSavedTheme);
+
+  const [token, setToken] = useState(() => localStorage.getItem("sceneplot_token"));
   const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem("lorecraft_user");
+    const saved = localStorage.getItem("sceneplot_user");
     return saved ? JSON.parse(saved) : null;
   });
   const [isGuest, setIsGuest] = useState(false);
 
-  // 2. Auth Form State
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
-  // 3. Projects State
   const [projects, setProjects] = useState([]);
   const [newTitle, setNewTitle] = useState("");
   const [activeProject, setActiveProject] = useState(null);
 
-  // Load cloud projects automatically whenever a user logs in
+  // Sync HTML data-theme attribute whenever theme changes
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
   useEffect(() => {
     if (!token) return;
     apiRequest("/projects", {}, token)
@@ -29,7 +46,6 @@ function App() {
       .catch(() => handleLogout());
   }, [token]);
 
-  // --- AUTH HANDLERS ---
   async function handleAuthSubmit(e) {
     e.preventDefault();
     setError("");
@@ -40,8 +56,8 @@ function App() {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      localStorage.setItem("lorecraft_token", data.access_token);
-      localStorage.setItem("lorecraft_user", JSON.stringify(data.user));
+      localStorage.setItem("sceneplot_token", data.access_token);
+      localStorage.setItem("sceneplot_user", JSON.stringify(data.user));
       setToken(data.access_token);
       setUser(data.user);
       setIsGuest(false);
@@ -64,8 +80,8 @@ function App() {
   }
 
   function handleLogout() {
-    localStorage.removeItem("lorecraft_token");
-    localStorage.removeItem("lorecraft_user");
+    localStorage.removeItem("sceneplot_token");
+    localStorage.removeItem("sceneplot_user");
     setToken(null);
     setUser(null);
     setIsGuest(false);
@@ -73,7 +89,6 @@ function App() {
     setActiveProject(null);
   }
 
-  // --- PROJECT CRUD HANDLERS ---
   async function handleCreateProject(e) {
     e.preventDefault();
     setError("");
@@ -143,116 +158,228 @@ function App() {
   // --- SCREEN 1: AUTH / GUEST GATE ---
   if (!token && !isGuest) {
     return (
-      <div style={{ maxWidth: "380px", margin: "6rem auto", padding: "2rem", background: "#161b22", borderRadius: "10px", border: "1px solid #30363d" }}>
-        <h1 style={{ marginBottom: "0.25rem" }}>Lorecraft</h1>
-        <p style={{ color: "#8b949e", marginBottom: "1.5rem", fontSize: "0.9rem" }}>
-          {isRegister ? "Create an account to save stories in the cloud." : "Sign in to access your RPG stories."}
-        </p>
+      <div className="auth-shell">
+        <div className="auth-topbar">
+          <div className="brand-lockup">
+            <span className="brand-mark" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <circle cx="5" cy="12" r="3" />
+                <circle cx="19" cy="6" r="3" />
+                <circle cx="19" cy="18" r="3" />
+                <path d="M8 12h4c2 0 2-6 4-6M8 12h4c2 0 2 6 4 6" />
+              </svg>
+            </span>
+            <span className="brand-wordmark" style={{ fontSize: "1.25rem" }}>Sceneplot</span>
+          </div>
+          <ThemePicker theme={theme} onChange={setTheme} />
+        </div>
 
-        <form onSubmit={handleAuthSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          <input
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          {error && <p style={{ color: "#f85149", fontSize: "0.85rem" }}>{error}</p>}
-          <button type="submit" style={{ background: "#238636", borderColor: "#2ea043" }}>
-            {isRegister ? "Register" : "Login"}
-          </button>
-        </form>
+        <div className="auth-card">
+          <h1 style={{ fontSize: "1.5rem", marginBottom: "0.35rem" }}>
+            {isRegister ? "Create your workspace" : "Welcome back"}
+          </h1>
+          <p style={{ color: "var(--text-muted)", marginBottom: "1.6rem", fontSize: "0.88rem", lineHeight: 1.5 }}>
+            {isRegister
+              ? "Design branching narratives, character casts, and interactive dialogue synced to the cloud."
+              : "Sign in to continue building your interactive stories."}
+          </p>
 
-        <div style={{ marginTop: "1rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-          <button onClick={() => { setIsRegister(!isRegister); setError(""); }}>
-            {isRegister ? "Already have an account? Login" : "Need an account? Register"}
-          </button>
-          <button onClick={handleGuestMode} style={{ borderColor: "#58a6ff", color: "#58a6ff" }}>
-            Try as Guest (No Login)
-          </button>
+          <form onSubmit={handleAuthSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+              Email
+              <input
+                type="email"
+                placeholder="you@studio.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </label>
+            <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+              Password
+              <input
+                type="password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </label>
+            {error && <p style={{ color: "var(--danger)", fontSize: "0.83rem" }}>{error}</p>}
+            <button type="submit" className="btn-primary" style={{ marginTop: "0.25rem", padding: "0.62rem" }}>
+              {isRegister ? "Create Account" : "Sign In"}
+            </button>
+          </form>
+
+          <div className="auth-divider">or</div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+            <button onClick={handleGuestMode} className="btn-accent" style={{ padding: "0.58rem" }}>
+              Continue in Guest Sandbox
+            </button>
+            <button
+              onClick={() => {
+                setIsRegister(!isRegister);
+                setError("");
+              }}
+              className="btn-ghost"
+              style={{ fontSize: "0.82rem" }}
+            >
+              {isRegister ? "Already have an account? Sign in" : "New to Sceneplot? Create an account"}
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
-  // --- SCREEN 2: STORY EDITOR PLACEHOLDER (Phase 3 Canvas goes here) ---
+  // --- SCREEN 2: STORY EDITOR CANVAS ---
   if (activeProject) {
     return (
-      <div style={{ padding: "2rem", maxWidth: "900px", margin: "0 auto" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
-          <div>
-            <h2>{activeProject.title}</h2>
-            <span style={{ fontSize: "0.85rem", color: "#8b949e" }}>
-              {isGuest ? "Guest Mode (Not saved to cloud)" : `Cloud Project #${activeProject.id}`}
-            </span>
-          </div>
-          <button onClick={() => setActiveProject(null)}>← Back to Dashboard</button>
-        </div>
-
-        <div style={{ padding: "3rem", border: "1px dashed #30363d", borderRadius: "10px", textAlign: "center", color: "#8b949e" }}>
-          <p>Loaded graph data: {activeProject.graph_data?.nodes?.length || 0} nodes</p>
-          <p style={{ marginTop: "0.5rem" }}>Phase 3 React Flow Node Canvas will mount right here.</p>
-        </div>
-      </div>
+      <StoryEditor
+        project={activeProject}
+        isGuest={isGuest}
+        token={token}
+        theme={theme}
+        onThemeChange={setTheme}
+        onBack={() => setActiveProject(null)}
+        onProjectSaved={(updatedProject) => {
+          setActiveProject(updatedProject);
+          setProjects((prev) =>
+            prev.map((p) => (p.id === updatedProject.id ? updatedProject : p))
+          );
+        }}
+      />
     );
   }
 
   // --- SCREEN 3: PROJECTS DASHBOARD ---
   return (
-    <div style={{ padding: "2rem", maxWidth: "800px", margin: "0 auto" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "2rem", borderBottom: "1px solid #30363d", paddingBottom: "1rem" }}>
-        <div>
-          <h1>Lorecraft</h1>
-          <span style={{ fontSize: "0.85rem", color: "#8b949e" }}>
-            {isGuest ? "Guest Mode (Local Session)" : `Logged in as ${user?.email}`}
+    <div>
+      {/* Full-Width Glass Studio Navigation */}
+      <nav className="studio-nav">
+        <div className="brand-lockup">
+          <span className="brand-mark" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <circle cx="5" cy="12" r="3" />
+              <circle cx="19" cy="6" r="3" />
+              <circle cx="19" cy="18" r="3" />
+              <path d="M8 12h4c2 0 2-6 4-6M8 12h4c2 0 2 6 4 6" />
+            </svg>
           </span>
+          <span className="brand-wordmark" style={{ fontSize: "1.25rem" }}>Sceneplot</span>
         </div>
-        <button onClick={handleLogout}>{isGuest ? "Exit Guest Mode" : "Logout"}</button>
-      </header>
 
-      <form onSubmit={handleCreateProject} style={{ display: "flex", gap: "0.5rem", marginBottom: "2rem" }}>
-        <input
-          type="text"
-          placeholder="New story title (e.g., Cyber Noir Act 1)..."
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-          style={{ flex: 1 }}
-          required
-        />
-        <button type="submit" style={{ background: "#238636", borderColor: "#2ea043" }}>
-          + Create Story
-        </button>
-      </form>
+        <div className="studio-nav-right">
+          <ThemePicker theme={theme} onChange={setTheme} />
 
-      {error && <p style={{ color: "#f85149", marginBottom: "1rem" }}>{error}</p>}
+          <div className="account-pill" title={isGuest ? "Guest Sandbox" : user?.email}>
+            <span className="account-avatar">
+              {isGuest ? "G" : (user?.email || "U").charAt(0).toUpperCase()}
+            </span>
+            <span>{isGuest ? "Guest Sandbox" : user?.email}</span>
+          </div>
 
-      {projects.length === 0 ? (
-        <p style={{ color: "#8b949e" }}>No stories yet. Create your first one above.</p>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          {projects.map((proj) => (
-            <div
-              key={proj.id}
-              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "1rem", background: "#161b22", border: "1px solid #30363d", borderRadius: "8px" }}
-            >
-              <strong>{proj.title}</strong>
-              <div style={{ display: "flex", gap: "0.5rem" }}>
-                <button onClick={() => handleOpenProject(proj)}>Open</button>
-                <button onClick={() => handleDeleteProject(proj.id)} style={{ color: "#f85149" }}>
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))}
+          <button onClick={handleLogout} className="btn-ghost">
+            {isGuest ? "Exit" : "Sign out"}
+          </button>
         </div>
-      )}
+      </nav>
+
+      {/* Main Workspace */}
+      <main className="workspace-main">
+        <div className="workspace-header">
+          <div>
+            <h1 className="workspace-title">Stories</h1>
+            <p className="workspace-subtitle">
+              {projects.length === 1
+                ? "1 narrative workspace"
+                : `${projects.length} narrative workspaces`}
+              {isGuest ? " · Local sandbox" : " · Synced to cloud"}
+            </p>
+          </div>
+
+          <form onSubmit={handleCreateProject} className="create-bar">
+            <input
+              type="text"
+              placeholder="New story title..."
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              required
+            />
+            <button type="submit" className="btn-primary" style={{ whiteSpace: "nowrap" }}>
+              + New Story
+            </button>
+          </form>
+        </div>
+
+        {error && <p style={{ color: "var(--danger)", marginBottom: "1.25rem", fontSize: "0.88rem" }}>{error}</p>}
+
+        {projects.length === 0 ? (
+          <div
+            style={{
+              padding: "4rem 2rem",
+              textAlign: "center",
+              color: "var(--text-muted)",
+              background: "var(--bg-panel)",
+              border: "1px dashed var(--border)",
+              borderRadius: "14px",
+            }}
+          >
+            <p style={{ color: "var(--text-main)", fontWeight: 600, marginBottom: "0.35rem" }}>
+              Your studio is empty
+            </p>
+            <p style={{ fontSize: "0.88rem" }}>
+              Enter a title above to spin up your first branching RPG story.
+            </p>
+          </div>
+        ) : (
+          <div className="project-grid">
+            {projects.map((proj) => (
+              <article key={proj.id} className="project-card">
+                {/* Clickable Visual Graph Preview Header */}
+                <div className="project-card-art" onClick={() => handleOpenProject(proj)}>
+                  <span className="project-card-badge">
+                    {isGuest ? "Sandbox" : `Project #${proj.id}`}
+                  </span>
+                  <svg width="210" height="72" viewBox="0 0 210 72" fill="none">
+                    <path
+                      d="M54 36 C78 36, 78 18, 102 18 M54 36 C78 36, 78 54, 102 54 M156 18 L178 18"
+                      stroke="var(--accent)"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
+                    <rect x="8" y="24" width="46" height="24" rx="5" fill="var(--bg-surface)" stroke="var(--kind-narration)" strokeWidth="1.4" />
+                    <rect x="102" y="6" width="54" height="24" rx="5" fill="var(--bg-surface)" stroke="var(--kind-dialogue)" strokeWidth="1.4" />
+                    <rect x="102" y="42" width="54" height="24" rx="5" fill="var(--bg-surface)" stroke="var(--kind-action)" strokeWidth="1.4" />
+                    <circle cx="186" cy="18" r="8" fill="var(--bg-surface)" stroke="var(--kind-ending)" strokeWidth="1.4" />
+                  </svg>
+                </div>
+
+                <div className="project-card-body">
+                  <div>
+                    <h2 className="project-card-title">{proj.title}</h2>
+                    <p className="project-card-meta">{formatUpdatedAt(proj.updated_at)}</p>
+                  </div>
+
+                  <div className="project-card-actions">
+                    <button onClick={() => handleOpenProject(proj)} className="btn-accent">
+                      Open Studio →
+                    </button>
+                    <button
+                      onClick={() => handleDeleteProject(proj.id)}
+                      className="btn-ghost btn-danger"
+                      style={{ fontSize: "0.8rem" }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </main>
     </div>
   );
 }
